@@ -43,7 +43,7 @@ export const REPORT_MARKER = '<!-- curupira:authorization:v1 -->';
 export function renderReport(result, mode = 'dry-run', closed = false) {
   const qualifier = mode === 'dry-run' ? ' (dry run)' : '';
   if (result.status === 'authorized') {
-    return REPORT_MARKER + '\n## Curupira-bot — PR authorization\n\n✅ **Authorized' + qualifier + '**\n\n' + (result.bypass ? 'Maintainer bypass applies.' : 'This PR now satisfies the linked-issue assignment policy.') + ' No changes were made to the PR.';
+    return REPORT_MARKER + '\n## curupira-bot - PR authorization\n\n✅ **Authorized' + qualifier + '**\n\n' + (result.bypass ? 'Maintainer bypass applies.' : 'This PR now satisfies the linked-issue assignment policy.') + ' No changes were made to the PR.';
   }
   const lines = result.reasons.map(({code,issue}) => {
     switch (code) {
@@ -55,5 +55,5 @@ export function renderReport(result, mode = 'dry-run', closed = false) {
       default: throw new Error('Unknown policy result');
     }
   });
-  return REPORT_MARKER + '\n## Curupira-bot — PR authorization\n\n⚠️ **Unauthorized' + qualifier + '**\n\n' + lines.join('\n') + '\n\nAsk a maintainer to assign the appropriate issue to the PR author. ' + (closed ? 'Once authorized, ask a maintainer to reopen the PR.' : 'An issue assignment change or PR description edit triggers a new check.') + '\n\n' + (mode === 'dry-run' ? '**Dry-run mode:** this pull request has not been closed or blocked.' : closed ? '**Enforcement mode:** this pull request was closed by Curupira-bot.' : '**Enforcement mode:** this pull request fails the policy and may be closed.');
+  return REPORT_MARKER + '\n## curupira-bot - PR authorization\n\n⚠️ **Unauthorized' + qualifier + '**\n\n' + lines.join('\n') + '\n\nAsk a maintainer to assign the appropriate issue to the PR author. ' + (closed ? 'Once authorized, ask a maintainer to reopen the PR.' : 'An issue assignment change or PR description edit triggers a new check.') + '\n\n' + (mode === 'dry-run' ? '**Dry-run mode:** this pull request has not been closed or blocked.' : closed ? '**Enforcement mode:** this pull request was closed by curupira-bot.' : '**Enforcement mode:** this pull request fails the policy and may be closed.');
 }

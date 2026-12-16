@@ -41,5 +41,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if(!GITHUB_APP_ID || !GITHUB_PRIVATE_KEY_PATH || !GITHUB_WEBHOOK_SECRET) throw new Error('Missing GitHub App configuration');
   const privateKey=createPrivateKey(readFileSync(GITHUB_PRIVATE_KEY_PATH));
   const server=makeServer({secret:GITHUB_WEBHOOK_SECRET,reply:githubClient({appId:GITHUB_APP_ID,privateKey})});
-  server.listen(Number(PORT),HOST,()=>console.log(`Curupira-bot listening on ${HOST}:${PORT}`));
+  server.listen(Number(PORT),HOST,()=>console.log(`curupira-bot listening on ${HOST}:${PORT}`));
 }

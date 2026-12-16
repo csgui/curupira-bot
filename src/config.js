@@ -13,7 +13,7 @@ export const DEFAULT_POLICY = Object.freeze({
 // Invalid config stops the audit rather than enabling enforcement.
 export function parsePolicy(source) {
   if (typeof source !== 'string' || Buffer.byteLength(source) > 16384) {
-    throw new Error('Invalid or oversized Curupira-bot configuration');
+    throw new Error('Invalid or oversized curupira-bot configuration');
   }
   const policy = {...DEFAULT_POLICY};
   let section = false;
@@ -27,7 +27,7 @@ export function parsePolicy(source) {
     }
     const match = /^  ([a-z-]+): +([a-z-]+)$/.exec(line);
     if (!section || !match || !Object.hasOwn(DEFAULT_POLICY, match[1]) || seen.has(match[1])) {
-      throw new Error('Invalid Curupira-bot configuration at line ' + (index + 1));
+      throw new Error('Invalid curupira-bot configuration at line ' + (index + 1));
     }
     const [,key,value] = match;
     seen.add(key);
