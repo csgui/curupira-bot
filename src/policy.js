@@ -1,14 +1,15 @@
 // The policy is deliberately independent of GitHub transport.
-// All PR authors are evaluated, including maintainers and bots.
-export function evaluateAuthorization(pr, repository) {
-  if (!pr || pr.state !== 'OPEN') return { status: 'skipped', reasons: [] };
+import { DEFAULT_POLICY } from './config.js';
+export function evaluateAuthorization(pr, repository, policy = DEFAULT_POLICY, maintainer = false) {
+  if (!pr || pr.state !== 'OPEN' || policy.mode === 'disabled') return { status: 'skipped', reasons: [] };
+  if (policy['allow-maintainer-bypass'] && maintainer) return { status: 'authorized', reasons: [], bypass: true };
   const links = pr.closingIssuesReferences;
   if (!links || !Array.isArray(links.nodes) || links.pageInfo?.hasNextPage) {
     throw new Error('Incomplete linked issue data');
   }
   if (!pr.author?.login) throw new Error('Missing PR author');
   const reasons = [];
-  if (links.nodes.length === 0) reasons.push({ code: 'NO_LINKED_ISSUE' });
+  if (policy['require-linked-issue'] && links.nodes.length === 0) reasons.push({ code: 'NO_LINKED_ISSUE' });
   for (const issue of links.nodes) {
     if (!issue?.repository?.nameWithOwner || !Number.isSafeInteger(issue.number)) {
       throw new Error('Incomplete issue data');
@@ -19,10 +20,12 @@ export function evaluateAuthorization(pr, repository) {
       reasons.push({ code: 'CROSS_REPOSITORY_ISSUE', issue: label });
       continue;
     }
-    if (issue.state !== 'OPEN') {
+    if (!['OPEN','CLOSED'].includes(issue.state)) throw new Error('Incomplete issue state');
+    if (policy['require-open-issue'] && issue.state !== 'OPEN') {
       reasons.push({ code: 'ISSUE_NOT_OPEN', issue: label });
       continue;
     }
+    if (!policy['require-author-assignment']) continue;
     const assignees = issue.assignees;
     if (!assignees || !Array.isArray(assignees.nodes) || assignees.pageInfo?.hasNextPage) {
       throw new Error('Incomplete issue assignee data');
@@ -37,9 +40,10 @@ export function evaluateAuthorization(pr, repository) {
 
 export const REPORT_MARKER = '<!-- curupira:authorization:v1 -->';
 
-export function renderReport(result) {
+export function renderReport(result, mode = 'dry-run', closed = false) {
+  const qualifier = mode === 'dry-run' ? ' (dry run)' : '';
   if (result.status === 'authorized') {
-    return REPORT_MARKER + '\n## Curupira — PR authorization\n\n✅ **Authorized (dry run)**\n\nThis PR now satisfies the linked-issue assignment policy. No changes were made to the PR.';
+    return REPORT_MARKER + '\n## Curupira-bot — PR authorization\n\n✅ **Authorized' + qualifier + '**\n\n' + (result.bypass ? 'Maintainer bypass applies.' : 'This PR now satisfies the linked-issue assignment policy.') + ' No changes were made to the PR.';
   }
   const lines = result.reasons.map(({code,issue}) => {
     switch (code) {
@@ -51,5 +55,5 @@ export function renderReport(result) {
       default: throw new Error('Unknown policy result');
     }
   });
-  return REPORT_MARKER + '\n## Curupira — PR authorization\n\n⚠️ **Unauthorized (dry run)**\n\n' + lines.join('\n') + '\n\nAsk a maintainer to assign the appropriate issue to the PR author. Then edit the PR description to trigger a new check.\n\n**Dry-run mode:** this pull request has not been closed or blocked.';
+  return REPORT_MARKER + '\n## Curupira-bot — PR authorization\n\n⚠️ **Unauthorized' + qualifier + '**\n\n' + lines.join('\n') + '\n\nAsk a maintainer to assign the appropriate issue to the PR author. ' + (closed ? 'Once authorized, ask a maintainer to reopen the PR.' : 'An issue assignment change or PR description edit triggers a new check.') + '\n\n' + (mode === 'dry-run' ? '**Dry-run mode:** this pull request has not been closed or blocked.' : closed ? '**Enforcement mode:** this pull request was closed by Curupira-bot.' : '**Enforcement mode:** this pull request fails the policy and may be closed.');
 }

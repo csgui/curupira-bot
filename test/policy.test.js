@@ -31,8 +31,8 @@ test('truncated link or assignee data is an error, not a policy violation',()=>{
   assert.throws(()=>evaluateAuthorization(pr([issue({assignees:{nodes:[],pageInfo:{hasNextPage:true}}})]),repository));
 });
 test('only relevant PR events schedule audits',()=>{
-  for(const action of ['opened','reopened','edited','ready_for_review']) assert.equal(authorizationRequested('pull_request',{action}),true);
-  for(const action of ['closed','synchronize','labeled']) assert.equal(authorizationRequested('pull_request',{action}),false);
+  for(const action of ['opened','reopened','edited','ready_for_review','synchronize']) assert.equal(authorizationRequested('pull_request',{action}),true);
+  for(const action of ['closed','labeled']) assert.equal(authorizationRequested('pull_request',{action}),false);
   assert.equal(authorizationRequested('issue_comment',payload),false);
 });
 function mockGitHub(initial,initialComments=[]) {
@@ -48,6 +48,7 @@ function mockGitHub(initial,initialComments=[]) {
     calls.push({path,method,body});
     let value;
     if(path==='/app/installations/1/access_tokens') value={token:'mock'};
+    else if(path==='/repos/test/repo/contents/.github/curupira-bot.yml') return new Response('',{status:404});
     else if(path==='/graphql') value=current?.errors ? current : {data:{repository:{nameWithOwner:repository,pullRequest:current}}};
     else if(path==='/repos/test/repo/issues/4/comments' && method==='GET') value=comments;
     else if(path==='/repos/test/repo/issues/4/comments' && method==='POST') {value={id:99,body:body.body,performed_via_github_app:{id:123}};comments.push(value)}

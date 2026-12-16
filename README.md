@@ -1,130 +1,128 @@
-# Curupira
+# Curupira-bot
 
-A policy-driven contribution governance bot for open source projects.
+Policy-driven contribution governance for open source projects. Version 0.3.0.
 
-Version 0.2.0 adds PR authorization in **dry-run mode only** and preserves `/help`. Curupira does not close, block, merge, or modify any pull request or issue. It only posts and updates conversation comments.
+Curupira-bot is a GitHub App that evaluates pull request authors against GitHub-native issue assignments. It does not require contributors to become repository collaborators. It never merges a PR or changes issue assignments.
 
-## Dry-run policy
+## Repository configuration
 
-On PR opened, reopened, edited, or marked ready for review, Curupira retrieves the current PR and its GitHub-native linked issues using GraphQL `closingIssuesReferences`. All linked issues visible to the installation must belong to the same repository, be open and have the PR author among their assignees. A PR with no linked issue is unauthorized. A bare mention such as `#123` does not count: use `Closes #123` on a PR targeting the default branch, or have a maintainer link the issue via GitHub.
+Commit the supplied **.github/curupira-bot.yml** to the default branch of each repository where the app is installed:
 
-Every PR author is evaluated, including maintainers and bots; no exceptions are enabled. Authorized PRs remain silent unless correcting an earlier warning. Unauthorized PRs receive one bot-owned report comment, which is updated on a subsequent check if the result changes. A failure to retrieve complete data is logged instead of reported as an authorization failure.
+```yaml
+authorization:
+  mode: dry-run
+  require-linked-issue: true
+  require-open-issue: true
+  require-author-assignment: true
+  allow-maintainer-bypass: true
+```
 
-Assignment changes alone do not trigger a new audit yet: edit the PR description to recheck. Existing PRs are not scanned retroactively. No check-run, merge restriction, write to PR state, enforcement switch, or issue assignment is implemented. GitHub only interprets closing keywords for the default branch; the repository-scoped token can only see accessible linked issues. Dry-run results are not a security guarantee.
+| Mode | Behavior |
+| --- | --- |
+| disabled | No audits or report updates. Existing reports remain unchanged. /help still works. |
+| dry-run | Report unauthorized PRs; never close or block them. |
+| enforce | Report and close unauthorized open PRs; never merge or automatically reopen them. |
 
-## Upgrade existing deployment on Chico
+The file is re-read from the **repository's default branch** at each audit, including just before a destructive action. Configuration in a fork or a PR's unmerged branch is never used. Changing the file requires no restart. There is no global enforcement switch: each installed repository opts in independently. Without the file, the safe v0.2.0 default is dry-run with all three requirements enabled and maintainer bypass disabled. The supplied example explicitly enables maintainer bypass; it includes only standard GitHub Maintain and Admin roles (not Write, Triage, Read or mere organization membership). Missing file/404 falls back to dry-run; other API errors or an invalid configuration stop that audit and are logged.
 
-1. Download the v0.2.0 ZIP to your Mac and upload it using:
+The zero-dependency parser supports a deliberately small YAML subset: a single authorization mapping, two-space indentation, plain unquoted mode names, true/false booleans, blank lines and comments. Duplicate keys, unknown settings, complex YAML, invalid values and files over 16 KiB are rejected. Do not use YAML anchors or aliases.
 
-   `scp ~/Downloads/curupira-0.2.0.zip chico:/opt/`
+Rules apply to **all visible linked issues**. A PR referencing multiple issues must meet each enabled requirement for every issue. Cross-repository linked issues are always rejected when visible. Assigning a user to an issue grants authorization for that issue, not general write access. If require-linked-issue is false, having no linked issues passes; the other two requirements apply to linked issues that exist. Assignment and open-state requirements can be toggled separately.
 
-2. On Chico, as root, create a staging directory and extract the archive:
+## Workflow
 
-   ```sh
-   mkdir -p /opt/curupira-v020-stage
-   unzip /opt/curupira-0.2.0.zip -d /opt/curupira-v020-stage
-   cd /opt/curupira-v020-stage/curupira && npm test
-   ```
+1. Maintainer assigns an open issue to a contributor through GitHub.
+2. Contributor opens a PR against the repository with a valid native link, e.g. `Closes #123`.
+3. Curupira-bot checks all linked issues and their assignees. Authorized PRs stay open and ordinarily receive no comment.
+4. Unauthorized PRs receive one bot-owned report, updated rather than duplicated on later audits.
+5. The app revalidates open PRs when an issue is assigned, unassigned, closed or reopened. There is no need to edit the PR to trigger an assignment recheck.
+6. In enforce mode, the bot publishes a reason, re-reads configuration and authority, closes only if the PR is still unauthorized and enforcement is still active, and updates the report to confirm closure. A failed closure is never reported as successful. Closed PRs must be reopened manually after authorization is restored.
 
-3. Back up the current source, not the secrets:
+PR events: opened, reopened, edited, ready_for_review, synchronize. Issue events: assigned, unassigned, closed, reopened. Listing of related open PRs is paginated, deduplicated and restricted to the installation's repository. PR events and issue-triggered checks share the same per-PR serialization. /help lists the commands and policy modes, but does not show the current repository setting.
 
-   ```sh
-   mkdir -p /root/curupira-v010-backup
-   cp -a /opt/curupira/src /opt/curupira/test /opt/curupira/package.json /opt/curupira/README.md /root/curupira-v010-backup/
-   ```
+The issue author cannot bypass assignment checks simply by creating an issue. The bot uses GitHub's native links, not arbitrary #number mentions. Closing keywords only work for PRs targeting the default branch; for another base branch use a GitHub-native manual link if supported. The installation token is scoped to the current repository and may not see other private repositories' links. The app is event-driven and does not periodically scan all existing PRs or react immediately to config-only changes, role changes, or manual link changes without an audited event. No branch protection required check is implemented. GitHub API eventual consistency and concurrent human actions mean validation and closure cannot be atomic. Keep dry-run enabled until live behavior is verified.
 
-4. Install only the new source, tests and documentation:
+## GitHub App setup
 
-   ```sh
-   cp -a /opt/curupira-v020-stage/curupira/{src,test,package.json,README.md} /opt/curupira/
-   cd /opt/curupira && npm test
-   systemctl restart curupira
-   systemctl status curupira --no-pager
-   curl -fsS https://curupira.floresta.observer/health
-   ```
+On https://github.com/settings/apps/new (or organization settings):
+- App name: curupira-bot (or a unique name when self-hosting).
+- Webhooks active; use a public HTTPS endpoint ending in /webhook and a strong random webhook secret.
+- Repository permissions: **Issues: read/write; Pull requests: read/write; Contents: read; Metadata: read** (automatic).
+- Subscribe to **Issue comment**, **Pull request**, and **Issues**.
+- Generate a private key and record the numeric App ID. Install on a test repository first. Approve permission changes on existing installations if prompted.
 
-   Existing .env, private key, Nginx, TLS, systemd and service account are unchanged. No dependency installation is needed.
+Contents read is required to retrieve policy; Pull requests write is required only for automatic closure. The app does not need Contents write, Administration or Actions permissions. No user authorization callback is needed.
 
-5. In GitHub App settings for curupira-bot, under Permissions & events, keep Issues read/write, Pull requests at least read (existing read/write also works), and subscribe to **Pull request** in addition to **Issue comment**. Save changes. Approve updated permissions on the test installation if prompted. Dry-run does not need write permission on pull requests themselves if Issues write is retained.
+## Run locally
 
-6. Test with PRs targeting the default branch in the test repository:
-
-   | Scenario | Expected |
-   | --- | --- |
-   | PR without a linked issue | Unauthorized report; stays open |
-   | Linked issue without assignee | Unauthorized report; stays open |
-   | Linked issue assigned to another user | Unauthorized report; stays open |
-   | Linked open issue assigned to the PR author | Silent; stays open |
-   | Correct the previously unauthorized PR, then edit its description | Existing report updated to Authorized |
-   | Edit an unauthorized PR without changing authorization | No duplicate report |
-   | Post /help | Help reply |
-
-   Follow logs with `journalctl -u curupira -f`. Inspect the GitHub App Advanced / Recent deliveries tab for webhook failures. The 202 response acknowledges the event before background processing; the logs show whether processing succeeded.
-
-7. Rollback if needed:
-
-   ```sh
-   cp -a /root/curupira-v010-backup/{src,test,package.json,README.md} /opt/curupira/
-   rm -f /opt/curupira/src/policy.js /opt/curupira/test/policy.test.js
-   systemctl restart curupira
-   ```
-
-   Remove the Pull request event subscription if desired. v0.1.0 ignores it regardless.
-
-
-## Requirements
-
-Node.js 22+, a GitHub account, and a public HTTPS endpoint forwarding to the local webhook server. No npm dependencies or database are needed.
-
-## 1. Register a GitHub App
-
-Open https://github.com/settings/apps/new (or the organization GitHub App settings).
-
-- GitHub App name: `curupira` (choose a unique variant if taken).
-- Homepage URL: your repository URL or GitHub profile URL.
-- Disable request user authorization during installation; no callback URL needed.
-- Enable webhooks. Set Webhook URL to `https://YOUR-PUBLIC-HOST/webhook`.
-- Generate a webhook secret locally with `openssl rand -hex 32`. Use the same value in GitHub and `.env`.
-- Repository permissions: **Issues: Read and write; Pull requests: Read**. Metadata read access is automatic. No Contents or Administration permissions needed. The issue-comment API supports ordinary PR conversation comments as well.
-- Subscribe to **Issue comment** and **Pull request**.
-- Choose **Only on this account** for initial testing.
-- Create the app, copy its numeric App ID and generate/download a private key from its settings page.
-
-## 2. Configure and run
-
-From the project directory:
+Node.js 22+ is required; no npm dependencies or database.
 
 ```sh
 cp .env.example .env
-```
-
-Move the downloaded PEM file into this directory as `curupira.private-key.pem`. Edit `.env` with the actual App ID and webhook secret. Keep both files private:
-
-```sh
+# Fill in the app ID, private key path and webhook secret. Keep credentials private.
 chmod 600 .env curupira.private-key.pem
 npm test
 npm start
 ```
 
-The server listens on `127.0.0.1:3000`. Test `curl http://127.0.0.1:3000/health` (returns `ok`).
+The default server listens on 127.0.0.1:3000. Use a public HTTPS reverse proxy or secure tunnel for GitHub webhooks. GET /health returns ok.
 
-For local testing, use an HTTPS tunnel or your own reverse proxy. For example, with an already installed ngrok client, run `ngrok http 3000` in a separate terminal and copy the HTTPS URL into the app's webhook settings, appending `/webhook`. The server and tunnel must remain running. If the public URL changes, update the webhook settings.
+## Upgrade Chico from v0.2.0
 
-## 3. Install and test
+Back up existing source, then copy the updated files into your local repository using the archive's paths. The .github policy belongs in each governed repository (not merely on Chico).
 
-In the GitHub App settings, choose **Install App**, select your account and a test repository, and install it. Open an issue or PR conversation and post a new comment containing `/help`.
+From the repository root on your Mac:
 
-Expected: `curupira[bot]` (or your chosen app name) posts a help table listing only `/help`. Other issue comments and edited comments are ignored. PR events trigger dry-run audits as described above.
+```sh
+rsync -av --exclude='.git/' --exclude='.env' --exclude='*.pem' --exclude='node_modules/' ./ chico:/opt/curupira/
+```
 
-For troubleshooting, inspect the app's Advanced / Recent deliveries page and the server logs. A webhook ping is acknowledged without a reply. A 202 response means the command was accepted for processing, not that the comment was successfully posted. On an API failure, inspect logs and manually redeliver the webhook or post a new command.
+On Chico:
 
-## Implementation notes
+```sh
+cd /opt/curupira
+npm test
+systemctl restart curupira
+systemctl status curupira --no-pager
+curl -fsS https://curupira.floresta.observer/health
+```
 
-- Raw webhook bodies are authenticated with HMAC-SHA256 before parsing.
-- App JWTs and repository-scoped installation access tokens are used for API requests.
-- Bot comments are ignored to prevent loops.
-- Duplicate delivery IDs are tracked in bounded process memory. This is a local MVP, not a durable queue; restarts or failures can lose work or permit duplicates.
-- Automated tests use mocked GitHub API calls; live GitHub installation of v0.2.0 is not tested. Delivery and PR-event serialization are in-memory and assume one process.
-- No license is selected yet; choose one before distributing publicly.
+Existing .env, private key, Nginx, TLS, systemd service name, and service user remain unchanged. Ensure the source files are readable by the curupira service user. No credentials are included in this release.
 
-References: https://docs.github.com/en/graphql/reference/pulls and https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue and https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation and https://docs.github.com/en/webhooks/webhook-events-and-payloads#issue_comment
+In GitHub App settings enable Contents read, confirm Pull requests read/write, and add the Issues event subscription. Keep Issue comment and Pull request enabled. Approve new permissions if prompted. Copy .github/curupira-bot.yml into the test repository's default branch. For testing as a maintainer, first set allow-maintainer-bypass: false, otherwise your own PRs are intentionally exempt. Keep mode: dry-run.
+
+## Live validation checklist
+
+| Test | Expected |
+| --- | --- |
+| PR with no linked issue | Unauthorized report, remains open |
+| Open linked issue assigned to another user | Unauthorized report |
+| Closed linked issue | Unauthorized report |
+| Multiple linked issues, one not assigned to author | Unauthorized report |
+| All linked open issues assigned to author | Authorized, no warning |
+| Fork PR, no repository write permission, valid assignment | Authorized |
+| Remove assignment on open authorized PR | Automatic unauthorized report without PR edit |
+| Restore assignment while PR remains open | Existing report updated to Authorized |
+| Close or reopen issue linked to an open PR | Automatic revalidation |
+| Maintainer bypass true, Maintain/Admin PR | Authorized regardless of issue assignment |
+| /help | Help reply even in disabled mode |
+| Disabled policy | No new report or closure |
+| Invalid policy | Error in logs, no closure |
+| Enforce mode, disposable repository, unauthorized PR | Report and close |
+| Enforce mode, authorized PR | Stays open |
+
+After testing enforcement in a disposable repository, switch it back to dry-run if needed. Do not enable enforce on a production repository until the live checklist passes.
+
+Follow logs with `journalctl -u curupira -f`. GitHub App Advanced / Recent deliveries shows webhook attempts. The server acknowledges before processing; inspect logs for completion or failure. Failed events can be redelivered manually. The app authenticates raw webhook bodies, ignores bot help comments, uses scoped installation tokens, and deduplicates delivery IDs in bounded process memory. There is no durable job queue; restart or failures can lose work. Automated tests use mocked API responses, not a live GitHub installation.
+
+## API references
+
+- https://docs.github.com/en/graphql/reference/pulls
+- https://docs.github.com/en/graphql/reference/issues
+- https://docs.github.com/en/rest/repos/contents
+- https://docs.github.com/en/rest/collaborators/collaborators
+- https://docs.github.com/en/rest/pulls/pulls
+- https://docs.github.com/en/webhooks/webhook-events-and-payloads
+- https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue
+
+No software license has been selected yet.

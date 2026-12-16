@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { createPrivateKey } from 'node:crypto';
-import { validSignature, helpRequested, authorizationRequested, githubClient } from './bot.js';
+import { validSignature, helpRequested, authorizationRequested, issueRevalidationRequested, githubClient } from './bot.js';
 
 export function makeServer({secret, reply, logger = console}) {
   // In-memory deduplication for a single process; bounded and cleared on restart.
@@ -22,7 +22,7 @@ export function makeServer({secret, reply, logger = console}) {
       if(!validSignature(raw,req.headers['x-hub-signature-256'],secret)) return send(401,'Invalid signature');
       let payload;
       try { payload=JSON.parse(raw); } catch { return send(400,'Invalid JSON'); }
-      if(!helpRequested(req.headers['x-github-event'],payload) && !authorizationRequested(req.headers['x-github-event'],payload)) return send(200,'Ignored');
+      if(!helpRequested(req.headers['x-github-event'],payload) && !authorizationRequested(req.headers['x-github-event'],payload) && !issueRevalidationRequested(req.headers['x-github-event'],payload)) return send(200,'Ignored');
       const id=req.headers['x-github-delivery'];
       if(typeof id!=='string' || !id) return send(400,'Missing delivery ID');
       if(deliveries.has(id)) return send(200,'Duplicate');
@@ -30,7 +30,7 @@ export function makeServer({secret, reply, logger = console}) {
       if(deliveries.size>10000) deliveries.delete(deliveries.keys().next().value);
       // Acknowledge promptly; errors are logged for manual redelivery.
       send(202,'Accepted');
-      try { const result = await reply(payload); logger.info(`Delivery ${id}: ${result ?? "processed"}`); }
+      try { const result = await reply(payload,req.headers['x-github-event']); logger.info(`Delivery ${id}: ${result ?? "processed"}`); }
       catch(error) { deliveries.delete(id); logger.error(`Delivery ${id} failed: ${error.message}`); }
     } catch(error) { logger.error(error.message); if(!res.headersSent) send(500,'Internal error'); }
   });
@@ -41,5 +41,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if(!GITHUB_APP_ID || !GITHUB_PRIVATE_KEY_PATH || !GITHUB_WEBHOOK_SECRET) throw new Error('Missing GitHub App configuration');
   const privateKey=createPrivateKey(readFileSync(GITHUB_PRIVATE_KEY_PATH));
   const server=makeServer({secret:GITHUB_WEBHOOK_SECRET,reply:githubClient({appId:GITHUB_APP_ID,privateKey})});
-  server.listen(Number(PORT),HOST,()=>console.log(`Curupira listening on ${HOST}:${PORT}`));
+  server.listen(Number(PORT),HOST,()=>console.log(`Curupira-bot listening on ${HOST}:${PORT}`));
 }
