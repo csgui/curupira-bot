@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual, createSign } from 'node:crypto';
 import { CONFIG_PATH, policyFromContent } from './config.js';
 import { evaluateAuthorization, renderReport, REPORT_MARKER } from './policy.js';
 
-export const HELP = '## curupira-bot - Help\n\ncurupira-bot is a contribution governance bot.\n\n| Command | Description |\n| --- | --- |\n| `/help` | Show available commands. |\n\nVersion 0.3.0 · Repository policy: .github/curupira-bot.yml (disabled, dry-run, or enforce). Missing configuration defaults to dry-run.';
+export const HELP = '## Curupira-bot — Help\n\nCurupira-bot is a contribution governance bot.\n\n| Command | Description |\n| --- | --- |\n| `/help` | Show available commands. |\n\nVersion 0.3.1 · Repository policy: .github/curupira-bot.yml (disabled, dry-run, or enforce). Missing configuration defaults to dry-run.';
 
 export function validSignature(raw, signature, secret) {
   if (typeof signature !== 'string' || !/^sha256=[a-f0-9]{64}$/.test(signature)) return false;
@@ -68,7 +68,7 @@ query CurupiraIssuePRs($owner: String!, $name: String!, $number: Int!, $after: S
 export function githubClient({appId, privateKey, fetchImpl = fetch}) {
   async function request(method, path, token, body, allowNotFound = false) {
     const response = await fetchImpl(`https://api.github.com${path}`, {
-      method, headers:{Accept:'application/vnd.github+json', Authorization:`Bearer ${token}`, 'X-GitHub-Api-Version':'2026-03-10', 'User-Agent':'curupira-bot/0.3.0', 'Content-Type':'application/json'},
+      method, headers:{Accept:'application/vnd.github+json', Authorization:`Bearer ${token}`, 'X-GitHub-Api-Version':'2026-03-10', 'User-Agent':'curupira-bot/0.3.1', 'Content-Type':'application/json'},
       ...(body === undefined ? {} : {body:JSON.stringify(body)}), signal: AbortSignal.timeout(8000), redirect:'error'
     });
     if (allowNotFound && response.status === 404) return null;

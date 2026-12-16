@@ -1,8 +1,31 @@
-# curupira-bot
+# Curupira-bot
 
-Policy-driven contribution governance for open source projects. Version 0.3.0.
+Policy-driven contribution governance for open source projects. Version 0.3.1.
 
-curupira-bot is a GitHub App that evaluates pull request authors against GitHub-native issue assignments. It does not require contributors to become repository collaborators. It never merges a PR or changes issue assignments.
+Curupira-bot is a GitHub App that evaluates pull request authors against GitHub-native issue assignments. It does not require contributors to become repository collaborators. It never merges a PR or changes issue assignments.
+
+## Server-side repository allowlist
+
+Before deploying v0.3.1, configure the new environment variable in the server's existing .env file:
+
+```dotenv
+ALLOWED_REPOSITORY_IDS=123456789,987654321
+```
+
+Replace the example IDs with the numeric GitHub IDs of your authorized repositories. To retrieve a repository ID using GitHub CLI, run `gh api repos/OWNER/REPOSITORY --jq '.id'`.
+
+- An absent or empty value denies all repository events, including /help. The health endpoint remains available.
+- A standalone `*` explicitly permits all repositories with valid IDs. Use only if you intend unrestricted hosting.
+- Invalid values (repository names, nonpositive IDs, unsafe integers, empty entries, or mixing the wildcard with IDs) cause startup to fail.
+- Whitespace around IDs is accepted; duplicate IDs are deduplicated.
+- The allowlist is read at startup. Restart the service after editing .env.
+- HMAC validation precedes the allowlist. Unauthorized but relevant signed webhooks receive HTTP 200 with "Repository not authorized" and a repository ID log entry; they never reach the bot's GitHub client or delivery cache.
+- A fork PR is checked against the destination repository ID in the signed webhook, not the contributor's fork ID.
+- The server-side allowlist is independent of each repository's .github/curupira-bot.yml. Repository maintainers cannot override it.
+
+This limits application processing, not the ability to install the public GitHub App or send webhooks. It is not a network rate limiter. No additional GitHub permissions or subscriptions are required.
+
+For Chico, set the allowlist before running your deployment script (which restarts the service); preserve the existing credentials and permissions. You can then check `journalctl -u curupira -n 30 --no-pager` for the startup mode/count. Test /help in an allowed and a non-allowed repository.
 
 ## Repository configuration
 
@@ -33,7 +56,7 @@ Rules apply to **all visible linked issues**. A PR referencing multiple issues m
 
 1. Maintainer assigns an open issue to a contributor through GitHub.
 2. Contributor opens a PR against the repository with a valid native link, e.g. `Closes #123`.
-3. curupira-bot checks all linked issues and their assignees. Authorized PRs stay open and ordinarily receive no comment.
+3. Curupira-bot checks all linked issues and their assignees. Authorized PRs stay open and ordinarily receive no comment.
 4. Unauthorized PRs receive one bot-owned report, updated rather than duplicated on later audits.
 5. The app revalidates open PRs when an issue is assigned, unassigned, closed or reopened. There is no need to edit the PR to trigger an assignment recheck.
 6. In enforce mode, the bot publishes a reason, re-reads configuration and authority, closes only if the PR is still unauthorized and enforcement is still active, and updates the report to confirm closure. A failed closure is never reported as successful. Closed PRs must be reopened manually after authorization is restored.

@@ -2,9 +2,10 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { createPrivateKey } from 'node:crypto';
+import { parseAllowlist, isRepositoryAllowed, describeAllowlist } from './allowlist.js';
 import { validSignature, helpRequested, authorizationRequested, issueRevalidationRequested, githubClient } from './bot.js';
 
-export function makeServer({secret, reply, logger = console}) {
+export function makeServer({secret, reply, allowlist = new Set(), logger = console}) {
   // In-memory deduplication for a single process; bounded and cleared on restart.
   const deliveries = new Map();
   return createServer(async (req,res) => {
@@ -23,6 +24,14 @@ export function makeServer({secret, reply, logger = console}) {
       let payload;
       try { payload=JSON.parse(raw); } catch { return send(400,'Invalid JSON'); }
       if(!helpRequested(req.headers['x-github-event'],payload) && !authorizationRequested(req.headers['x-github-event'],payload) && !issueRevalidationRequested(req.headers['x-github-event'],payload)) return send(200,'Ignored');
+      // Only process relevant, authenticated deliveries from approved repositories.
+      // Check the base repository in the signed payload, not the PR's fork.
+      // No dedup cache entry, token generation, or API action for denied events.
+      if (!isRepositoryAllowed(payload?.repository, allowlist)) {
+        const repositoryId = payload?.repository?.id;
+        logger.info('Repository not authorized: ' + (Number.isSafeInteger(repositoryId) && repositoryId > 0 ? repositoryId : 'missing or invalid ID'));
+        return send(200,'Repository not authorized');
+      }
       const id=req.headers['x-github-delivery'];
       if(typeof id!=='string' || !id) return send(400,'Missing delivery ID');
       if(deliveries.has(id)) return send(200,'Duplicate');
@@ -37,9 +46,13 @@ export function makeServer({secret, reply, logger = console}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const {GITHUB_APP_ID, GITHUB_PRIVATE_KEY_PATH, GITHUB_WEBHOOK_SECRET, PORT='3000', HOST='127.0.0.1'}=process.env;
+  const {GITHUB_APP_ID, GITHUB_PRIVATE_KEY_PATH, GITHUB_WEBHOOK_SECRET, ALLOWED_REPOSITORY_IDS, PORT='3000', HOST='127.0.0.1'}=process.env;
   if(!GITHUB_APP_ID || !GITHUB_PRIVATE_KEY_PATH || !GITHUB_WEBHOOK_SECRET) throw new Error('Missing GitHub App configuration');
+  const allowlist=parseAllowlist(ALLOWED_REPOSITORY_IDS);
   const privateKey=createPrivateKey(readFileSync(GITHUB_PRIVATE_KEY_PATH));
-  const server=makeServer({secret:GITHUB_WEBHOOK_SECRET,reply:githubClient({appId:GITHUB_APP_ID,privateKey})});
-  server.listen(Number(PORT),HOST,()=>console.log(`curupira-bot listening on ${HOST}:${PORT}`));
+  const server=makeServer({secret:GITHUB_WEBHOOK_SECRET,allowlist,reply:githubClient({appId:GITHUB_APP_ID,privateKey})});
+  server.listen(Number(PORT),HOST,()=>{
+    console.log(`Curupira-bot listening on ${HOST}:${PORT}`);
+    console.log(`Repository allowlist: ${describeAllowlist(allowlist)}`);
+  });
 }

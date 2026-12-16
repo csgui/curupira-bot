@@ -1,24 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {DEFAULT_POLICY,parsePolicy,policyFromContent} from '../src/config.js';
 
-test('sample repository config defaults to dry-run with explicit maintainer bypass', () => {
-  const config = `
-authorization:
+test('sample repository config defaults to dry-run with explicit maintainer bypass',()=>{
+  const p=parsePolicy(`authorization:
   mode: dry-run
   require-linked-issue: true
   require-open-issue: true
   require-author-assignment: true
   allow-maintainer-bypass: true
-`;
-
-  const p = parsePolicy(config);
-
-  assert.equal(p.mode, 'dry-run');
-  assert.equal(p['allow-maintainer-bypass'], true);
+`);
+  assert.equal(p.mode,'dry-run');
+  assert.equal(p['allow-maintainer-bypass'],true);
 });
-
 test('missing policy file preserves existing dry-run rules',()=>{
   assert.deepEqual(policyFromContent(null),DEFAULT_POLICY);
   assert.notEqual(policyFromContent(null),DEFAULT_POLICY);

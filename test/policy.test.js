@@ -96,7 +96,7 @@ test('signed pull_request webhooks reach the audit handler',async t=>{
   const gh=mockGitHub(pr());
   let processed;
   const completed=new Promise(resolve=>{processed=resolve;});
-  const server=makeServer({secret:'secret',reply:async p=>{await gh.reply(p);processed();},logger:{info(){},error(){}}});
+  const server=makeServer({secret:'secret',allowlist:new Set(['2']),reply:async p=>{await gh.reply(p);processed();},logger:{info(){},error(){}}});
   server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>server.close());
   const body=JSON.stringify(payload);
   const sign='sha256='+createHmac('sha256','secret').update(body).digest('hex');

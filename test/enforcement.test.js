@@ -69,7 +69,7 @@ test('enforce is explicit, reads only the default branch, comments before close 
   assert.equal(gh.closeCalls().length,1);
   assert.deepEqual(gh.closeCalls()[0].body,{state:'closed'});
   assert.equal(gh.comments.length,1);
-  assert.match(gh.comments[0].body,/was closed by curupira-bot/);
+  assert.match(gh.comments[0].body,/was closed by Curupira-bot/);
   const close=gh.calls.findIndex(c=>c.path.includes('/pulls/'));
   const comment=gh.calls.findIndex(c=>c.method==='POST'&&c.path.endsWith('/comments'));
   assert.ok(close>comment);
@@ -150,7 +150,7 @@ test('signed issues webhook routes to automatic revalidation',async t=>{
   const gh=mock();
   let resolve,reject;
   const done=new Promise((res,rej)=>{resolve=res;reject=rej;});
-  const server=makeServer({secret:'secret',reply:async(p,e)=>{try {resolve(await gh.reply(p,e));}catch(err){reject(err);throw err;}},logger:{info(){},error(){}}});
+  const server=makeServer({secret:'secret',allowlist:new Set(['2']),reply:async(p,e)=>{try {resolve(await gh.reply(p,e));}catch(err){reject(err);throw err;}},logger:{info(){},error(){}}});
   server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>server.close());
   const body=JSON.stringify(issuePayload),signature='sha256='+createHmac('sha256','secret').update(body).digest('hex');
   const response=await fetch('http://127.0.0.1:'+server.address().port+'/webhook',{method:'POST',body,headers:{'x-hub-signature-256':signature,'x-github-delivery':'issue-1','x-github-event':'issues'}});
