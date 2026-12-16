@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual, createSign } from 'node:crypto';
 import { CONFIG_PATH, policyFromContent } from './config.js';
 import { evaluateAuthorization, renderReport, REPORT_MARKER } from './policy.js';
 
-export const HELP = '## Curupira-bot — Help\n\nCurupira-bot is a contribution governance bot.\n\n| Command | Description |\n| --- | --- |\n| `/help` | Show available commands. |\n\nVersion 0.3.1 · Repository policy: .github/curupira-bot.yml (disabled, dry-run, or enforce). Missing configuration defaults to dry-run.';
+export const HELP = '## curupira-bot — Help\n\ncurupira-bot is a contribution governance bot.\n\n| Command | Description |\n| --- | --- |\n| `/help` | Show available commands. |\n\nVersion 0.3.1 · Repository policy: .github/curupira-bot.yml (disabled, dry-run, or enforce). Missing configuration defaults to dry-run.';
 
 export function validSignature(raw, signature, secret) {
   if (typeof signature !== 'string' || !/^sha256=[a-f0-9]{64}$/.test(signature)) return false;

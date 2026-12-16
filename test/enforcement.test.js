@@ -69,7 +69,7 @@ test('enforce is explicit, reads only the default branch, comments before close 
   assert.equal(gh.closeCalls().length,1);
   assert.deepEqual(gh.closeCalls()[0].body,{state:'closed'});
   assert.equal(gh.comments.length,1);
-  assert.match(gh.comments[0].body,/was closed by Curupira-bot/);
+  assert.match(gh.comments[0].body,/was closed by curupira-bot/);
   const close=gh.calls.findIndex(c=>c.path.includes('/pulls/'));
   const comment=gh.calls.findIndex(c=>c.method==='POST'&&c.path.endsWith('/comments'));
   assert.ok(close>comment);

@@ -52,7 +52,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const privateKey=createPrivateKey(readFileSync(GITHUB_PRIVATE_KEY_PATH));
   const server=makeServer({secret:GITHUB_WEBHOOK_SECRET,allowlist,reply:githubClient({appId:GITHUB_APP_ID,privateKey})});
   server.listen(Number(PORT),HOST,()=>{
-    console.log(`Curupira-bot listening on ${HOST}:${PORT}`);
+    console.log(`curupira-bot listening on ${HOST}:${PORT}`);
     console.log(`Repository allowlist: ${describeAllowlist(allowlist)}`);
   });
 }
