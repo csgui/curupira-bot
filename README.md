@@ -7,6 +7,8 @@ Policy-driven contribution governance for open source projects. Version 0.3.1.
 
 curupira-bot is a GitHub App that evaluates pull request authors against GitHub-native issue assignments. It does not require contributors to become repository collaborators. It never merges a PR or changes issue assignments.
 
+curupira-bot is used in its own repository to govern contributions (dogfooding).
+
 ## Workflow
 
 1. Maintainer assigns an open issue to a contributor through GitHub.
